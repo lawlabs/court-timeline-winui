@@ -22,10 +22,12 @@ public sealed record CourtTimelineData
     public string Status { get; init; } = "";
     public IReadOnlyList<CourtStage> Stages { get; init; } = [];
     public IReadOnlyList<CourtEvent> Events { get; init; } = [];
+    private readonly IReadOnlyList<CourtTimelineLink>? _links;
+    public IReadOnlyList<CourtTimelineLink> Links { get => _links ?? []; init => _links = value; }
 }
 
 public enum CourtStageState { Completed, Active, Potential }
-public enum CourtStageTone { Blue, Green, Purple }
+public enum CourtStageTone { Blue, Green, Purple, Rose, Teal }
 
 public sealed record CourtStage
 {
@@ -51,7 +53,8 @@ public sealed record CourtStage
 public sealed record CourtEvent
 {
     public required string Id { get; init; }
-    public required string StageId { get; init; }
+    /// <summary>Stage ID, or null when the source does not identify a stage.</summary>
+    public string? StageId { get; init; }
     public required DateOnly Date { get; init; }
     /// <summary>Optional host-formatted time; the renderer performs no time zone conversion.</summary>
     public string Time { get; init; } = "";
@@ -61,6 +64,11 @@ public sealed record CourtEvent
     public string Note { get; init; } = "";
     public bool Planned { get; init; }
 }
+
+public enum CourtTimelineLinkKind { Appeal, Remand }
+
+/// <summary>Host-resolved association between a court event and the factual start of a stage.</summary>
+public sealed record CourtTimelineLink(CourtTimelineLinkKind Kind, string EventId, string StageId);
 
 public enum CourtTimelineItemKind { Stage, Event }
 

@@ -11,7 +11,8 @@ public sealed record CourtTimelineStrings
         ZoomIn = "Zoom in", ZoomOut = "Zoom out", Axis = "COURT / STAGE",
         Today = "TODAY", Legend = "━ Actual    ▨ Window or deadline    ┄ Potential stage    ○ Event",
         Empty = "No stages or events in this period", SelectItem = "Select a stage or event to see details",
-        Stage = "STAGE", Planned = "PLANNED", Occurred = "OCCURRED", Potential = "potential",
+        AppealLink = "Appealed act", RemandLink = "Remanded for review",
+        UnassignedEvents = "Events without a stage", Stage = "STAGE", Planned = "PLANNED", Occurred = "OCCURRED", Potential = "potential",
         Until = "until {0}", PossibleFrom = "Possible from {0}",
         DeadlineHint = "Draft end {0}: {1}", OverdueHint = "The {0} deadline has passed and the stage is still open",
         OpenEdgeHint = "No closing date: the bar stops at today", MoreEvents = "{0} more events"
@@ -29,6 +30,9 @@ public sealed record CourtTimelineStrings
     public string Legend { get; init; } = "━ Факт    ▨ Окно или срок    ┄ Возможная стадия    ○ Событие";
     public string Empty { get; init; } = "В этом периоде нет стадий и событий";
     public string SelectItem { get; init; } = "Выберите стадию или событие, чтобы увидеть детали";
+    public string AppealLink { get; init; } = "Обжалуется";
+    public string RemandLink { get; init; } = "На пересмотр";
+    public string UnassignedEvents { get; init; } = "События без стадии";
     public string Stage { get; init; } = "СТАДИЯ";
     public string Planned { get; init; } = "ЗАПЛАНИРОВАНО";
     public string Occurred { get; init; } = "СОСТОЯЛОСЬ";

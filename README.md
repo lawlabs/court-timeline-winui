@@ -4,12 +4,13 @@
 
 Standalone **WinUI 3** control for a court case timeline: stages, factual periods, deadlines, hearings and other events. The host application owns the data, storage and editing. There is no dependency on Kalends or LawMatic.
 
-The library is extracted from the Windows `lawmatic-calendar-windows` prototype on `codex/court-timeline-demo`. It is a separate control, not a sixth `KalendsMode`.
+Use it in a case detail view or as a standalone timeline. Your application supplies the dates and connections; the control handles layout, selection, and display.
 
 ## Features
 
 - One row per court stage, with inclusive closing dates.
 - Factual periods, waiting windows, promised deadlines, open and overdue edges, potential stages and a current-date marker.
+- Optional host-resolved appeal and remand links between event markers and the factual beginning of a stage.
 - Stage/event selection, optional case header and details panel.
 - Zoom, fit to viewport, and horizontal/vertical scrolling.
 - Event labels use at most three non-overlapping lanes per stage; an overflow button opens the remaining events for selection.
@@ -90,10 +91,11 @@ Timeline.SelectedItem = new(CourtTimelineItemKind.Event, "hearing");
 | `SelectedItem` | `CourtTimelineSelection` with item kind and ID, or null |
 | `SelectionChanged` | Selection plus the selected event and its parent stage, or the selected stage |
 | `ShowCaseHeader`, `ShowDetails` | Hide built-in panels when the app supplies its own |
+| `CompactMode` | Reduce padding and hide the built-in summary and legend inside an existing view |
 | `Culture`, `Strings` | Date formatting and visible UI text |
 | `Refresh()` | Refresh after in-place collection changes or resource overrides |
 
-`Data`, `Zoom`, `SelectedItem`, `ShowCaseHeader` and `ShowDetails` are dependency properties and support binding. Set data before setting an initial selection. Use `Mode=TwoWay` if the view model should receive user changes to selection or zoom. Invalid/hidden selections clear to null. Selections remain stable by kind and ID across redraws; stage and event IDs can coincide.
+`Data`, `Zoom`, `SelectedItem`, `ShowCaseHeader`, `ShowDetails` and `CompactMode` are dependency properties and support binding. Set data before setting an initial selection. Use `Mode=TwoWay` if the view model should receive user changes to selection or zoom. Invalid/hidden selections clear to null. Selections remain stable by kind and ID across redraws; stage and event IDs can coincide.
 
 The records are snapshots with `IReadOnlyList` collections. Prefer assigning a new `Data` value after editing. The control does not subscribe to collection/item change notifications; call `Refresh()` for in-place changes. All control operations must run on the UI thread.
 
@@ -103,9 +105,28 @@ Dense stages keep at most three label lanes plus an overflow button, limiting ea
 
 Dates use `DateOnly`: no time zone or daylight-saving arithmetic. `Data.End` is an exclusive axis boundary. `Closed` and `Deadline` include the complete last day. Stages and events outside the axis are clipped or omitted. `Data.Today` pins the calendar day for demos; null follows the local date and updates once a minute while loaded. The today marker is the left edge of that day, and the whole day counts as fact. `Data.Now` is only the clock on the label. When both are null the label shows the local time; when only `Today` is set the label has no time.
 
-An active stage is solid from `Start` through today. A future `Deadline` is the only hatched tail; without one the bar stops at today. A `Deadline` on or before today draws no hatch into the past and marks the bar overdue. `Closed`, or state `Completed`, is entirely fact through that day. `PossibleFrom` before `Start` is a waiting hatch on the left. A potential stage is hatched from `Start` through `Deadline`. A linked event can extend its stage through that event's day. Event `Planned` is a host flag, independent of the date. The control calculates no legal deadline.
+An open stage is solid from `Start` through today. A future `Deadline` or a later linked event can extend it with hatching. A `Deadline` on or before today marks the open stage overdue without adding hatching to past dates. A closed stage stays solid through its closing day, inclusive: later events remain visible without extending the bar. `PossibleFrom` adds a hatched waiting interval before `Start`. A potential stage is hatched from `Start` through `Deadline` (or for one day if no deadline is supplied). An event's `Planned` flag is independent of its date.
 
-Nonempty IDs must be unique within stages and within events, and every event must reference an existing stage. `PossibleFrom` on or after `Start`, `Closed` or `Deadline` before `Start`, an invalid axis, an unknown enum value or an invalid ID or reference throws `ArgumentException`. A null `Stages` or `Events` collection throws `ArgumentNullException`.
+Nonempty IDs must be unique within stages and within events, and a non-null event stage ID must reference an existing stage. Events with no stage ID share a separate row without a stage band. `PossibleFrom` on or after `Start`, `Closed` or `Deadline` before `Start`, an invalid axis, an unknown enum value or an invalid ID or reference throws `ArgumentException`. A null `Stages` or `Events` collection throws `ArgumentNullException`.
+
+## Linking events to stages
+
+Use `CourtTimelineData.Links` when your application already knows which decision is being appealed or where a case was sent for reconsideration. Each connection starts at an event marker and ends at the factual start of a stage. It does not change either date or assign the event to that stage. Connections with an endpoint outside the displayed period are hidden; events in an overflow menu still have markers and can show connections.
+
+For a snapshot that already contains events named `decision` and `remand-order` and stages named `appeal` and `retrial`:
+
+```csharp
+Timeline.Data = snapshot with
+{
+    Links =
+    [
+        new(CourtTimelineLinkKind.Appeal, "decision", "appeal"),
+        new(CourtTimelineLinkKind.Remand, "remand-order", "retrial"),
+    ],
+};
+```
+
+An event can have `StageId = null`. It remains selectable on an unassigned row and can still be an endpoint of a connection. To customize the captions, set `Strings.AppealLink`, `Strings.RemandLink`, or `Strings.UnassignedEvents`. The control does not interpret court outcomes or calculate legal deadlines.
 
 ## Localization and theme
 
@@ -115,7 +136,7 @@ Timeline.Strings = CourtTimelineStrings.English;
 // Or: CourtTimelineStrings.Russian with { Progress = "Движение дела" };
 ```
 
-Override `CourtTimelineSurfaceBrush`, `CourtTimelineShellBrush`, `CourtTimelineTextBrush`, `CourtTimelineMutedBrush`, `CourtTimelineLineBrush`, `CourtTimelineSubtleLineBrush`, `CourtTimelineBrandBrush`, `CourtTimelineTodayBrush` and `CourtTimelineNowBrush` in the control or application resources. Theme dictionaries `Light`, `Dark`, `HighContrast` and direct resource entries are supported. All brushes have self-contained defaults. Stage tones are the `Blue`, `Green`, `Purple` palette.
+Override `CourtTimelineSurfaceBrush`, `CourtTimelineShellBrush`, `CourtTimelineTextBrush`, `CourtTimelineMutedBrush`, `CourtTimelineLineBrush`, `CourtTimelineSubtleLineBrush`, `CourtTimelineBrandBrush`, `CourtTimelineTodayBrush` and `CourtTimelineNowBrush` in the control or application resources. Theme dictionaries `Light`, `Dark`, `HighContrast` and direct resource entries are supported. All brushes have self-contained defaults. Available stage tones are `Blue`, `Green`, `Purple`, `Rose` and `Teal`. Each tone can be overridden with `CourtTimeline<Tone>Brush` and `CourtTimeline<Tone>FaintBrush`.
 
 ## Sample and verification
 
@@ -135,7 +156,7 @@ dotnet build src/CourtTimeline.WinUI/CourtTimeline.WinUI.csproj -c Release
 dotnet run --project samples/CourtTimeline.WinUI.Sample/CourtTimeline.WinUI.Sample.csproj -p:Platform=x64
 ```
 
-The sample is an unpackaged app and needs the Windows App SDK runtime. The launcher detects x64/ARM64 automatically. When running dotnet directly on ARM64, pass `-p:Platform=ARM64 -r win-arm64`. Its fixture contains three stages and eight events with a fixed date of 19 September 2026; the library contains no fixture. CI also packs the library, builds the sample using the resulting NuGet package, and publishes a `CourtTimeline-Demo-win-x64` artifact with bundled runtimes.
+The sample is an unpackaged app and needs the Windows App SDK runtime. The launcher detects x64/ARM64 automatically. When running dotnet directly on ARM64, pass `-p:Platform=ARM64 -r win-arm64`. Its synthetic fixture contains three stages, eight events and one appeal connection, with the date fixed at 19 September 2026. The library itself contains no fixture. CI also packs the library, builds the sample using the resulting NuGet package, and publishes a `CourtTimeline-Demo-win-x64` artifact with bundled runtimes.
 
 See [architecture and extraction notes](docs/architecture.md) and [Windows UI verification](docs/windows-verification.md).
 

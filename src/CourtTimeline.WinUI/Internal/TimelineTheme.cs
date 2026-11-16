@@ -50,6 +50,8 @@ internal static class TimelineTheme
         {
             CourtStageTone.Blue => dark ? 0x7CB3F1u : 0x3979BBu,
             CourtStageTone.Purple => dark ? 0xB5A1DEu : 0x77629Fu,
+            CourtStageTone.Rose => dark ? 0xF294BFu : 0xAA376Bu,
+            CourtStageTone.Teal => dark ? 0x61CCCBu : 0x007B7Du,
             _ => dark ? 0x80C8AEu : 0x347967u
         };
         return Rgb(rgb, faint ? (byte)32 : (byte)255);

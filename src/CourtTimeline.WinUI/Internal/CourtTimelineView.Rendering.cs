@@ -10,7 +10,7 @@ namespace CourtTimeline;
 
 public sealed partial class CourtTimelineView
 {
-    private readonly List<(Button Button, CourtTimelineSelection Selection, CourtStage Stage, Rectangle? Outline, TextBlock? Title)> _selectionVisuals = [];
+    private readonly List<(Button Button, CourtTimelineSelection Selection, CourtStage? Stage, Rectangle? Outline, TextBlock? Title)> _selectionVisuals = [];
     private readonly List<(Button Button, TimelineLayout.Row Row)> _overflowButtons = [];
     private TextBlock? _todayLabel;
 
@@ -21,8 +21,9 @@ public sealed partial class CourtTimelineView
             _brushes[name] = brush = TimelineTheme.Get(this, name, _highContrast);
         return brush;
     }
-    private Brush Tone(CourtStage stage, bool faint = false)
+    private Brush Tone(CourtStage? stage, bool faint = false)
     {
+        if (stage is null) return Brush("Brand");
         var key = $"Tone:{stage.Tone}:{faint}";
         if (!_brushes.TryGetValue(key, out var brush))
             _brushes[key] = brush = TimelineTheme.Tone(this, stage.Tone, _highContrast, faint);
@@ -67,7 +68,7 @@ public sealed partial class CourtTimelineView
         if (!CompactMode)
         {
             _summary.Children.Add(Text(Strings.Progress, 14, bold: true));
-            _summary.Children.Add(Text(string.Format(Culture, Strings.Counts, _layout?.Rows.Count ?? 0,
+            _summary.Children.Add(Text(string.Format(Culture, Strings.Counts, _layout?.Rows.Count(row => row.Stage is not null) ?? 0,
                 _layout?.Rows.Sum(r => r.Events.Count + r.OverflowEvents.Count) ?? 0), 11, "Muted"));
         }
         bool narrow = !CompactMode && ActualWidth < 780;
@@ -132,7 +133,36 @@ public sealed partial class CourtTimelineView
                 Child = _todayLabel, MaxWidth = 230 };
             Put(label, Math.Clamp(point + 6, TimelineLayout.LabelWidth, layout.Width - 236), 45);
         }
+        foreach (var link in layout.Links) RenderLink(link);
         foreach (var row in layout.Rows) RenderRow(row);
+    }
+
+    private string LinkCaption(CourtTimelineLinkKind kind) =>
+        kind == CourtTimelineLinkKind.Remand ? Strings.RemandLink : Strings.AppealLink;
+
+    private void RenderLink(TimelineLayout.LinkPlacement link)
+    {
+        var color = Tone(link.Stage);
+        var middleY = (link.EventY + link.StageY) / 2;
+        var curve = new PathFigure { StartPoint = new Point(link.EventX, link.EventY), IsFilled = false };
+        curve.Segments.Add(new BezierSegment
+        {
+            Point1 = new Point(link.EventX, middleY),
+            Point2 = new Point(link.StageX, middleY),
+            Point3 = new Point(link.StageX, link.StageY),
+        });
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(curve);
+        var path = new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = color, StrokeDashArray = [3, 3],
+            StrokeThickness = 1.5, IsHitTestVisible = false };
+        Put(path, 0, 0);
+        var direction = link.EventY < link.StageY ? -1 : 1;
+        Line(link.StageX - 4, link.StageY + direction * 6, link.StageX, link.StageY, color);
+        Line(link.StageX + 4, link.StageY + direction * 6, link.StageX, link.StageY, color);
+        var caption = Text(LinkCaption(link.Link.Kind), 10, bold: true);
+        caption.Foreground = color;
+        caption.IsHitTestVisible = false;
+        Put(caption, Math.Clamp((link.EventX + link.StageX) / 2 + 4, TimelineLayout.LabelWidth, _canvas.Width - 90), middleY);
     }
 
     private void RenderRow(TimelineLayout.Row row)
@@ -141,11 +171,15 @@ public sealed partial class CourtTimelineView
         var color = Tone(stage);
         double y = row.Top;
         Line(0, y + row.Height - 16, _canvas.Width, y + row.Height - 16, Brush("Line"));
-        var title = Text(stage.Title, 12, bold: true); title.Width = TimelineLayout.LabelWidth - 28; Put(title, 16, y + 2);
-        var court = Text(stage.Court, 10, "Muted"); court.Width = TimelineLayout.LabelWidth - 28; Put(court, 16, y + 25);
-        var status = Text(stage.Status, 10, stage.State == CourtStageState.Active ? "Brand" : "Muted");
-        status.Width = TimelineLayout.LabelWidth - 28; Put(status, 16, y + 46);
-        if (row.Width > 0)
+        var heading = stage?.Title ?? Strings.UnassignedEvents;
+        var title = Text(heading, 12, bold: true); title.Width = TimelineLayout.LabelWidth - 28; Put(title, 16, y + 2);
+        if (stage is not null)
+        {
+            var court = Text(stage.Court, 10, "Muted"); court.Width = TimelineLayout.LabelWidth - 28; Put(court, 16, y + 25);
+            var status = Text(stage.Status, 10, stage.State == CourtStageState.Active ? "Brand" : "Muted");
+            status.Width = TimelineLayout.LabelWidth - 28; Put(status, 16, y + 46);
+        }
+        if (stage is not null && row.Width > 0)
         {
             double tailLeft = row.LeadWidth + row.FactWidth;
             double tail = Math.Max(0, row.Width - tailLeft);
@@ -263,10 +297,10 @@ public sealed partial class CourtTimelineView
             {
                 Content = string.Format(Culture, Strings.MoreEvents, row.OverflowEvents.Count),
                 Height = 36, MaxWidth = _canvas.Width - TimelineLayout.LabelWidth - 8,
-                Tag = stage.Id
+                Tag = stage?.Id
             };
-            AutomationProperties.SetAutomationId(button, $"CourtTimeline.Overflow.{stage.Id}");
-            AutomationProperties.SetName(button, $"{stage.Title}, {button.Content}");
+            AutomationProperties.SetAutomationId(button, stage is null ? "CourtTimeline.UnassignedOverflow" : $"CourtTimeline.Overflow.{stage.Id}");
+            AutomationProperties.SetName(button, $"{heading}, {button.Content}");
             button.Click += (_, _) => ShowOverflow(button, row);
             _overflowButtons.Add((button, row));
             Put(button, TimelineLayout.LabelWidth, y + 69 + TimelineLayout.MaxEventLanes * 44);
@@ -334,7 +368,7 @@ public sealed partial class CourtTimelineView
 
     private void AddEdgeMarker(Canvas overlay, TimelineLayout.Row row, Brush color)
     {
-        var stage = row.Stage;
+        if (row.Stage is not { } stage) return;
         FrameworkElement glyph;
         string tip;
         switch (row.Edge)
@@ -422,6 +456,9 @@ public sealed partial class CourtTimelineView
             Add(item.Kind + " · " + (item.Planned ? Strings.Planned : Strings.Occurred), 10, "Brand");
             Add(item.Title, 15, bold: true); Add(item.Date.ToString("D", Culture) + (item.Time is { Length: > 0 } time ? " · " + time : ""), 12, "Muted");
             Add(item.Location, 12, bold: true); Add(item.Note, 12, "Muted");
+            if (Data is { } data)
+                foreach (var link in data.Links.Where(link => link.EventId == item.Id))
+                    Add($"{LinkCaption(link.Kind)}: {data.Stages.FirstOrDefault(stage => stage.Id == link.StageId)?.Title}", 12, "Brand");
         }
         else if (stage is not null)
         {

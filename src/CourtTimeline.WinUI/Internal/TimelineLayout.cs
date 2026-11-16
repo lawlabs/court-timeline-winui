@@ -11,15 +11,16 @@ internal static class TimelineLayout
     internal sealed record EventPlacement(CourtEvent Event, double Point, double Left, int Lane);
     internal enum StageEdge { None, Open, Deadline, Expired }
 
-    internal sealed record Row(CourtStage Stage, double Top, double Height, double Left,
+    internal sealed record Row(CourtStage? Stage, double Top, double Height, double Left,
         double Width, double LeadWidth, double FactWidth, StageEdge Edge, DateOnly VisualStart, DateOnly VisualEnd,
         IReadOnlyList<EventPlacement> Events, IReadOnlyList<CourtEvent> OverflowEvents);
-    internal sealed record Result(double Width, double Height, double DayWidth, IReadOnlyList<Row> Rows)
+    internal sealed record LinkPlacement(CourtTimelineLink Link, CourtStage Stage, double EventX, double EventY, double StageX, double StageY);
+    internal sealed record Result(double Width, double Height, double DayWidth, IReadOnlyList<Row> Rows, IReadOnlyList<LinkPlacement> Links)
     {
         internal double X(DateOnly date, DateOnly start) => LabelWidth + (date.DayNumber - start.DayNumber) * DayWidth;
         internal bool Contains(CourtTimelineSelection selection) => selection.Kind switch
         {
-            CourtTimelineItemKind.Stage => Rows.Any(row => row.Stage.Id == selection.Id && row.Width > 0),
+            CourtTimelineItemKind.Stage => Rows.Any(row => row.Stage?.Id == selection.Id && row.Width > 0),
             CourtTimelineItemKind.Event => Rows.Any(row => row.Events.Any(e => e.Event.Id == selection.Id)
                 || row.OverflowEvents.Any(e => e.Id == selection.Id)),
             _ => false
@@ -51,7 +52,12 @@ internal static class TimelineLayout
         {
             if (item is null || string.IsNullOrWhiteSpace(item.Id) || !events.Add(item.Id))
                 throw new ArgumentException("Events must have nonempty, unique IDs.", nameof(data));
-            if (!stages.Contains(item.StageId)) throw new ArgumentException($"Event '{item.Id}' references an unknown stage.", nameof(data));
+            if (item.StageId is not null && !stages.Contains(item.StageId)) throw new ArgumentException($"Event '{item.Id}' references an unknown stage.", nameof(data));
+        }
+        foreach (var link in data.Links)
+        {
+            if (link is null || !Enum.IsDefined(link.Kind) || !events.Contains(link.EventId) || !stages.Contains(link.StageId))
+                throw new ArgumentException("A timeline link must refer to an existing event and stage.", nameof(data));
         }
     }
 
@@ -96,10 +102,13 @@ internal static class TimelineLayout
                 bandEnd = tomorrow;
                 edge = StageEdge.Open;
             }
-            foreach (var item in eventsByStage[stage.Id])
+            if (!closed)
             {
-                if (item.Date < data.Start || item.Date >= data.End) continue;
-                bandEnd = Math.Max(bandEnd, item.Date.DayNumber + 1);
+                foreach (var item in eventsByStage[stage.Id])
+                {
+                    if (item.Date < data.Start || item.Date >= data.End) continue;
+                    bandEnd = Math.Max(bandEnd, item.Date.DayNumber + 1);
+                }
             }
             // Fact includes the whole of today. Only a future deadline, or a later linked event, continues as hatch.
             int factEnd = stage.State == CourtStageState.Potential
@@ -110,10 +119,51 @@ internal static class TimelineLayout
             int drawStart = Clip(bandStart);
             int drawEnd = Clip(bandEnd);
             double left = X(drawStart);
+            var (placements, overflow, height) = PlaceEvents(eventsByStage[stage.Id]);
+            bool hasBand = drawEnd > drawStart;
+            if (!hasBand && placements.Count == 0 && overflow.Count == 0) continue;
+            int leadDay = Math.Clamp(factStart, drawStart, drawEnd);
+            int factDay = Math.Clamp(factEnd, drawStart, drawEnd);
+            double lead = X(leadDay) - left;
+            double fact = Math.Max(0, X(factDay) - X(Math.Max(drawStart, factStart)));
+            var visualStart = DateOnly.FromDayNumber(hasBand ? drawStart : stage.Start.DayNumber);
+            var visualEnd = DateOnly.FromDayNumber(hasBand ? drawEnd - 1 : stage.Start.DayNumber);
+            rows.Add(new(stage, top, height, left, hasBand ? X(drawEnd) - left : 0, lead, fact, hasBand ? edge : StageEdge.None,
+                visualStart, visualEnd, placements, overflow));
+            top += height;
+        }
+        var (unassigned, unassignedOverflow, unassignedHeight) = PlaceEvents(eventsByStage[null]);
+        if (unassigned.Count > 0 || unassignedOverflow.Count > 0)
+        {
+            rows.Add(new(null, top, unassignedHeight, LabelWidth, 0, 0, 0, StageEdge.None,
+                data.Start, data.Start, unassigned, unassignedOverflow));
+            top += unassignedHeight;
+        }
+        var contentHeight = Math.Max(200, top);
+        if (data.Links.Count == 0) return new(width, contentHeight, dayWidth, rows, []);
+
+        var visibleStages = rows.Where(row => row.Stage is not null && row.Width > 0).ToDictionary(row => row.Stage!.Id);
+        var visibleEvents = rows.SelectMany(row => row.Events.Select(e => (e.Event, row.Top))
+            .Concat(row.OverflowEvents.Select(e => (Event: e, row.Top)))).ToDictionary(pair => pair.Event.Id);
+        var links = new List<LinkPlacement>();
+        foreach (var link in data.Links.Distinct())
+        {
+            if (!visibleStages.TryGetValue(link.StageId, out var row) || !visibleEvents.TryGetValue(link.EventId, out var point))
+                continue;
+            var stage = row.Stage!;
+            if (stage.Start < data.Start || stage.Start >= data.End || stage.State == CourtStageState.Potential) continue;
+            var eventY = point.Top + 64;
+            links.Add(new(link, stage, X(point.Event.Date.DayNumber) + dayWidth / 2, eventY,
+                X(stage.Start.DayNumber), eventY < row.Top ? row.Top : row.Top + 52));
+        }
+        return new(width, contentHeight, dayWidth, rows, links);
+
+        (List<EventPlacement> Placements, List<CourtEvent> Overflow, double Height) PlaceEvents(IEnumerable<CourtEvent> items)
+        {
             var laneEnds = new List<double>();
             var placements = new List<EventPlacement>();
             var overflow = new List<CourtEvent>();
-            foreach (var item in eventsByStage[stage.Id]
+            foreach (var item in items
                 .Where(e => e.Date >= data.Start && e.Date < data.End)
                 .OrderBy(e => e.Date).ThenBy(e => e.Id, StringComparer.Ordinal))
             {
@@ -129,19 +179,8 @@ internal static class TimelineLayout
                 laneEnds[lane] = labelLeft + EventWidth;
                 placements.Add(new(item, point, labelLeft, lane));
             }
-            bool hasBand = drawEnd > drawStart;
-            if (!hasBand && placements.Count == 0 && overflow.Count == 0) continue;
-            int leadDay = Math.Clamp(factStart, drawStart, drawEnd);
-            int factDay = Math.Clamp(factEnd, drawStart, drawEnd);
-            double lead = X(leadDay) - left;
-            double fact = Math.Max(0, X(factDay) - X(Math.Max(drawStart, factStart)));
             double height = Math.Max(164, 88 + (laneEnds.Count + (overflow.Count > 0 ? 1 : 0)) * 44);
-            var visualStart = DateOnly.FromDayNumber(hasBand ? drawStart : stage.Start.DayNumber);
-            var visualEnd = DateOnly.FromDayNumber(hasBand ? drawEnd - 1 : stage.Start.DayNumber);
-            rows.Add(new(stage, top, height, left, hasBand ? X(drawEnd) - left : 0, lead, fact, hasBand ? edge : StageEdge.None,
-                visualStart, visualEnd, placements, overflow));
-            top += height;
+            return (placements, overflow, height);
         }
-        return new(width, Math.Max(200, top), dayWidth, rows);
     }
 }

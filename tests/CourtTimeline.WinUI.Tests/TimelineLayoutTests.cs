@@ -24,6 +24,7 @@ public sealed class TimelineLayoutTests
         var layout = Layout(data);
         Assert.HasCount(3, layout.Rows);
         Assert.AreEqual(8, layout.Rows.Sum(row => row.Events.Count));
+        Assert.AreEqual(new CourtTimelineLink(CourtTimelineLinkKind.Appeal, "decision", "appeal"), layout.Links.Single().Link);
     }
 
     [TestMethod]
@@ -60,6 +61,44 @@ public sealed class TimelineLayoutTests
         Assert.AreEqual(row.Width, row.FactWidth);
         Assert.AreEqual(Date(25), row.VisualEnd);
         Assert.AreEqual(TimelineLayout.StageEdge.None, row.Edge);
+    }
+
+    [TestMethod]
+    public void LateEventDoesNotMoveAClosedStagesLastDay()
+    {
+        var stage = Stage(state: CourtStageState.Completed) with { Closed = Date(14), Deadline = null };
+        var layout = Layout(Data(Event("effective", 22)) with { Stages = [stage] });
+        var row = layout.Rows.Single();
+        Assert.AreEqual(Date(14), row.VisualEnd);
+        Assert.AreEqual(row.Width, row.FactWidth);
+        Assert.IsGreaterThan(row.Left + row.Width, row.Events.Single().Point);
+    }
+
+    [TestMethod]
+    public void UnassignedEventsRemainVisibleWithoutAnInventedStage()
+    {
+        var layout = Layout(Data(Event("appeal") with { StageId = null }) with { Stages = [] });
+        var row = layout.Rows.Single();
+        Assert.IsNull(row.Stage);
+        Assert.AreEqual(0d, row.Width);
+        Assert.IsTrue(layout.Contains(new(CourtTimelineItemKind.Event, "appeal")));
+        Assert.IsFalse(layout.Contains(new(CourtTimelineItemKind.Stage, "stage")));
+    }
+
+    [TestMethod]
+    public void LinkToOverflowEventUsesItsOwnDayAndTheFactualStartOfTheStage()
+    {
+        var events = Enumerable.Range(0, 4).Select(i => Event($"e{i}")).ToArray();
+        var data = Data(events) with
+        {
+            Stages = [Stage() with { PossibleFrom = Date(1) }],
+            Links = [new(CourtTimelineLinkKind.Remand, "e3", "stage")],
+        };
+        var layout = Layout(data);
+        Assert.AreEqual("e3", layout.Rows.Single().OverflowEvents.Single().Id);
+        var link = layout.Links.Single();
+        Assert.AreEqual(layout.X(Date(3), data.Start), link.StageX);
+        Assert.AreEqual(layout.X(Date(10), data.Start) + layout.DayWidth / 2, link.EventX);
     }
 
     [TestMethod]
