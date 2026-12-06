@@ -26,6 +26,8 @@ public sealed record CourtTimelineData
     public IReadOnlyList<CourtTimelineLink> Links { get => _links ?? []; init => _links = value; }
 }
 
+public enum CourtTimelineDetail { All, Key, Stages }
+
 public enum CourtStageState { Completed, Active, Potential }
 public enum CourtStageTone { Blue, Green, Purple, Rose, Teal }
 
@@ -63,6 +65,7 @@ public sealed record CourtEvent
     public string Location { get; init; } = "";
     public string Note { get; init; } = "";
     public bool Planned { get; init; }
+    public bool IsStageBoundary { get; init; }
 }
 
 public enum CourtTimelineLinkKind { Appeal, Remand, ReviewWindow }

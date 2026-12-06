@@ -34,6 +34,22 @@ public sealed partial class CourtTimelineView : UserControl
     public CourtTimelineStrings Strings { get => _strings; set { _strings = value ?? throw new ArgumentNullException(nameof(value)); InvalidateVisuals(); } }
 
     public event EventHandler<CourtTimelineSelectionChangedEventArgs>? SelectionChanged;
+    public event EventHandler? DetailChanged;
+    private CourtTimelineDetail _detail;
+    private string? _appealStageId;
+    public CourtTimelineDetail Detail
+    {
+        get => _detail;
+        set
+        {
+            bool changed = _detail != value;
+            if (!changed && _appealStageId is null) return;
+            _appealStageId = null;
+            _detail = value;
+            QueueRefresh();
+            if (changed) DetailChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
     /// <summary>Opt-in timing of UI updates. No timer or event arguments are allocated without a subscriber.</summary>
     public event EventHandler<CourtTimelineRenderCompletedEventArgs>? RenderCompleted;
 
@@ -46,6 +62,9 @@ public sealed partial class CourtTimelineView : UserControl
     private readonly Grid _toolbar = new() { ColumnSpacing = 12, RowSpacing = 8 };
     private readonly StackPanel _summary = new() { Orientation = Orientation.Horizontal, Spacing = 12 };
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
+    private readonly DropDownButton _detailButton = new() { FontSize = 12 };
+    private readonly MenuFlyout _detailMenu = new();
+    private readonly Button _closeAppeals = new() { Content = "×", Visibility = Visibility.Collapsed };
     private readonly Button _zoomOut = new() { Content = "−" };
     private readonly Button _zoomIn = new() { Content = "+" };
     private readonly Button _fit = new() { FontSize = 11 };
@@ -80,6 +99,20 @@ public sealed partial class CourtTimelineView : UserControl
         _toolbar.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _toolbar.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _toolbar.Children.Add(_summary);
+        _detailButton.Flyout = _detailMenu;
+        _detailMenu.Opening += (_, _) =>
+        {
+            _detailMenu.Items.Clear();
+            foreach (var mode in Enum.GetValues<CourtTimelineDetail>())
+            {
+                var entry = new ToggleMenuFlyoutItem { Text = DetailTitle(mode), IsChecked = Detail == mode };
+                entry.Click += (_, _) => Detail = mode;
+                _detailMenu.Items.Add(entry);
+            }
+        };
+        _closeAppeals.Click += (_, _) => { _appealStageId = null; QueueRefresh(); };
+        _actions.Children.Add(_detailButton);
+        _actions.Children.Add(_closeAppeals);
         _actions.Children.Add(_zoomOut); _actions.Children.Add(_fit); _actions.Children.Add(_zoomIn);
         _toolbar.Children.Add(_actions);
         _scroller.Content = _canvas;
@@ -210,7 +243,9 @@ public sealed partial class CourtTimelineView : UserControl
                 if (_shellDirty) { _shellDirty = false; RenderShell(); }
                 return;
             }
-            bool geometryChanged = _layoutCache.Update(Data, Data is { } data ? TodayMark(data).Date : default, viewportWidth, Zoom);
+            if (_appealStageId is not null && Data?.Links.Any(l => l.Kind == CourtTimelineLinkKind.Appeal && l.StageId == _appealStageId) != true)
+                _appealStageId = null;
+            bool geometryChanged = _layoutCache.Update(Data, Data is { } data ? TodayMark(data).Date : default, viewportWidth, Zoom, Detail, _appealStageId);
             _layout = _layoutCache.Result;
             if (SelectedItem is { } selection && (_layout is null || !_layout.Contains(selection))) SelectedItem = null;
             bool rebuild = geometryChanged || _visualsDirty;

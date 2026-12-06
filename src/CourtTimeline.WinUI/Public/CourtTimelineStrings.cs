@@ -11,6 +11,8 @@ public sealed record CourtTimelineStrings
         ZoomIn = "Zoom in", ZoomOut = "Zoom out", Axis = "COURT / STAGE",
         Today = "TODAY", Legend = "━ Actual    ▨ Window or deadline    ┄ Potential stage    ○ Event",
         Empty = "No stages or events in this period", SelectItem = "Select a stage or event to see details",
+        Detail = "Timeline detail", AllEvents = "All events", KeyEvents = "Key events", StagesOnly = "Stages only",
+        ShowAppealedActs = "Show appealed acts", CloseAppealedActs = "Close appealed acts",
         ReviewWindowLink = "Appeal period", AppealLink = "Appealed act", RemandLink = "Remanded for review",
         UnassignedEvents = "Events without a stage", Stage = "STAGE", Planned = "PLANNED", Occurred = "OCCURRED", Potential = "potential",
         Until = "until {0}", PossibleFrom = "Possible from {0}",
@@ -30,6 +32,12 @@ public sealed record CourtTimelineStrings
     public string Legend { get; init; } = "━ Факт    ▨ Окно или срок    ┄ Возможная стадия    ○ Событие";
     public string Empty { get; init; } = "В этом периоде нет стадий и событий";
     public string SelectItem { get; init; } = "Выберите стадию или событие, чтобы увидеть детали";
+    public string Detail { get; init; } = "Детализация таймлайна";
+    public string AllEvents { get; init; } = "Все события";
+    public string KeyEvents { get; init; } = "Ключевые события";
+    public string StagesOnly { get; init; } = "Только стадии";
+    public string ShowAppealedActs { get; init; } = "Показать обжалуемые акты";
+    public string CloseAppealedActs { get; init; } = "Закрыть обжалуемые акты";
     public string ReviewWindowLink { get; init; } = "Срок обжалования";
     public string AppealLink { get; init; } = "Обжалуется";
     public string RemandLink { get; init; } = "На пересмотр";

@@ -61,7 +61,8 @@ internal static class TimelineLayout
         }
     }
 
-    internal static Result Calculate(CourtTimelineData data, DateOnly today, double viewportWidth, double zoom)
+    internal static Result Calculate(CourtTimelineData data, DateOnly today, double viewportWidth, double zoom,
+        CourtTimelineDetail detail = CourtTimelineDetail.All, string? appealStageId = null)
     {
         Validate(data);
         if (!double.IsFinite(viewportWidth) || viewportWidth <= 0) throw new ArgumentOutOfRangeException(nameof(viewportWidth));
@@ -73,6 +74,18 @@ internal static class TimelineLayout
         int Clip(int day) => Math.Clamp(day, data.Start.DayNumber, data.End.DayNumber);
         var rows = new List<Row>();
         double top = 76;
+        var linksToDraw = appealStageId is not null
+            ? data.Links.Where(l => l.Kind == CourtTimelineLinkKind.Appeal && l.StageId == appealStageId).ToArray()
+            : detail == CourtTimelineDetail.Stages ? [] : data.Links;
+        HashSet<string>? visibleIds = appealStageId is not null
+            ? linksToDraw.Select(l => l.EventId).ToHashSet()
+            : detail switch
+            {
+                CourtTimelineDetail.Stages => [],
+                CourtTimelineDetail.Key => data.Events.Where(e => e.IsStageBoundary).Select(e => e.Id)
+                    .Concat(linksToDraw.Where(l => l.Kind is CourtTimelineLinkKind.Appeal or CourtTimelineLinkKind.ReviewWindow).Select(l => l.EventId)).ToHashSet(),
+                _ => null,
+            };
         var eventsByStage = data.Events.ToLookup(item => item.StageId, StringComparer.Ordinal);
         int tomorrow = today.DayNumber + 1;
         foreach (var stage in data.Stages)
@@ -140,13 +153,13 @@ internal static class TimelineLayout
             top += unassignedHeight;
         }
         var contentHeight = Math.Max(200, top);
-        if (data.Links.Count == 0) return new(width, contentHeight, dayWidth, rows, []);
+        if (linksToDraw.Count == 0) return new(width, contentHeight, dayWidth, rows, []);
 
         var visibleStages = rows.Where(row => row.Stage is not null && row.Width > 0).ToDictionary(row => row.Stage!.Id);
         var visibleEvents = rows.SelectMany(row => row.Events.Select(e => (e.Event, row.Top))
             .Concat(row.OverflowEvents.Select(e => (Event: e, row.Top)))).ToDictionary(pair => pair.Event.Id);
         var links = new List<LinkPlacement>();
-        foreach (var link in data.Links.Distinct())
+        foreach (var link in linksToDraw.Distinct())
         {
             if (!visibleStages.TryGetValue(link.StageId, out var row) || !visibleEvents.TryGetValue(link.EventId, out var point))
                 continue;
@@ -173,7 +186,7 @@ internal static class TimelineLayout
             var placements = new List<EventPlacement>();
             var overflow = new List<CourtEvent>();
             foreach (var item in items
-                .Where(e => e.Date >= data.Start && e.Date < data.End)
+                .Where(e => e.Date >= data.Start && e.Date < data.End && (visibleIds is null || visibleIds.Contains(e.Id)))
                 .OrderBy(e => e.Date).ThenBy(e => e.Id, StringComparer.Ordinal))
             {
                 double point = X(item.Date.DayNumber) + dayWidth / 2;
@@ -188,7 +201,7 @@ internal static class TimelineLayout
                 laneEnds[lane] = labelLeft + EventWidth;
                 placements.Add(new(item, point, labelLeft, lane));
             }
-            double height = Math.Max(164, 88 + (laneEnds.Count + (overflow.Count > 0 ? 1 : 0)) * 44);
+            double height = visibleIds is not null && placements.Count == 0 ? 84 : Math.Max(164, 88 + (laneEnds.Count + (overflow.Count > 0 ? 1 : 0)) * 44);
             return (placements, overflow, height);
         }
     }

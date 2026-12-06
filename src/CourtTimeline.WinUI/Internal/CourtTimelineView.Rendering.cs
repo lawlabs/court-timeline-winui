@@ -46,6 +46,19 @@ public sealed partial class CourtTimelineView
         _canvas.Children.Add(line);
     }
 
+    private string DetailTitle(CourtTimelineDetail mode) => mode switch
+    {
+        CourtTimelineDetail.Stages => Strings.StagesOnly,
+        CourtTimelineDetail.Key => Strings.KeyEvents,
+        _ => Strings.AllEvents,
+    };
+
+    private void FocusAppeals(string stageId)
+    {
+        _appealStageId = stageId;
+        QueueRefresh();
+    }
+
     private void RenderShell()
     {
         _root.Background = Brush("Surface");
@@ -75,6 +88,12 @@ public sealed partial class CourtTimelineView
         Grid.SetColumn(_actions, narrow ? 0 : 1); Grid.SetRow(_actions, narrow ? 1 : 0);
         Grid.SetColumnSpan(_summary, narrow ? 2 : 1); Grid.SetColumnSpan(_actions, narrow ? 2 : 1);
         _actions.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        _detailButton.Content = DetailTitle(Detail);
+        _closeAppeals.Visibility = _appealStageId is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(_detailButton, Strings.Detail + " · " + DetailTitle(Detail));
+        ToolTipService.SetToolTip(_detailButton, Strings.Detail);
+        AutomationProperties.SetName(_closeAppeals, Strings.CloseAppealedActs);
+        ToolTipService.SetToolTip(_closeAppeals, Strings.CloseAppealedActs);
         _fit.Content = Zoom == 1 ? Strings.Fit : $"{Zoom.ToString("0.#", Culture)}× · {Strings.Fit}";
         _zoomOut.IsEnabled = Zoom > 1; _zoomIn.IsEnabled = Zoom < 4;
         AutomationProperties.SetName(_fit, Strings.Fit);
@@ -442,9 +461,19 @@ public sealed partial class CourtTimelineView
         AutomationProperties.SetName(button, name);
         AutomationProperties.SetAutomationId(button, $"CourtTimeline.{selection.Kind}.{selection.Id}");
         ToolTipService.SetToolTip(button, note is { Length: > 0 } ? name + "\n" + note : name);
+        if (selection.Kind == CourtTimelineItemKind.Stage && HasAppealsTo(selection.Id))
+        {
+            var menu = new MenuFlyout();
+            var show = new MenuFlyoutItem { Text = Strings.ShowAppealedActs };
+            show.Click += (_, _) => FocusAppeals(selection.Id);
+            menu.Items.Add(show);
+            button.ContextFlyout = menu;
+        }
         button.Click += (_, _) => SelectedItem = selection;
         return button;
     }
+
+    private bool HasAppealsTo(string stageId) => Data?.Links.Any(l => l.Kind == CourtTimelineLinkKind.Appeal && l.StageId == stageId) == true;
 
     private void RenderDetails()
     {
@@ -472,6 +501,12 @@ public sealed partial class CourtTimelineView
             Add(Strings.Stage + " · " + stage.Status, 10, "Brand"); Add(stage.Title, 15, bold: true);
             if (stage.PossibleFrom is { } possible)
                 Add(string.Format(Culture, Strings.PossibleFrom, possible.ToString("d MMM yyyy", Culture)), 12, "Muted");
+            if (HasAppealsTo(stage.Id))
+            {
+                var show = new Button { Content = Strings.ShowAppealedActs };
+                show.Click += (_, _) => FocusAppeals(stage.Id);
+                copy.Children.Add(show);
+            }
             Add(StageRange(stage), 12, "Muted");
             Add(stage.Court, 12, bold: true); Add(stage.Note, 12, "Muted");
         }

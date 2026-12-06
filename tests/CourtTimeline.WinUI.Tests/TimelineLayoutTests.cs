@@ -133,6 +133,32 @@ public sealed class TimelineLayoutTests
     }
 
     [TestMethod]
+    public void DetailChangesMarkersAndAppealEdgesWithoutMovingStageDates()
+    {
+        var data = Data(Event("hearing"), Event("boundary") with { IsStageBoundary = true }, Event("act")) with
+        {
+            Stages = [Stage(), Stage("upper"), Stage("window", CourtStageState.Potential)],
+            Links = [new(CourtTimelineLinkKind.Appeal, "act", "upper"), new(CourtTimelineLinkKind.ReviewWindow, "act", "window")],
+        };
+        var cache = new TimelineLayoutCache();
+        var baseline = Layout(data);
+        foreach (var (mode, target, events, edges) in new[] {
+            (CourtTimelineDetail.Key, (string?)null, new[] { "act", "boundary" }, 2),
+            (CourtTimelineDetail.Stages, null, Array.Empty<string>(), 0),
+            (CourtTimelineDetail.Stages, "upper", new[] { "act" }, 1),
+            (CourtTimelineDetail.Stages, null, Array.Empty<string>(), 0),
+        })
+        {
+            Assert.IsTrue(cache.Update(data, Date(19), 960, 1, mode, target));
+            var result = cache.Result!;
+            CollectionAssert.AreEquivalent(events, result.Rows.SelectMany(row => row.Events).Select(p => p.Event.Id).ToArray());
+            CollectionAssert.AreEqual(baseline.Rows.Select(row => (row.Left, row.Width)).ToArray(), result.Rows.Select(row => (row.Left, row.Width)).ToArray());
+            Assert.HasCount(edges, result.Links);
+            if (target != null) Assert.AreEqual(target, result.Links.Single().Stage.Id);
+        }
+    }
+
+    [TestMethod]
     public void ExpiredDeadlineExtendsToTodayWithoutAPastHatch()
     {
         var row = Layout(Data() with { Today = Date(29), Stages = [Stage() with { Deadline = Date(10) }] }).Rows.Single();
