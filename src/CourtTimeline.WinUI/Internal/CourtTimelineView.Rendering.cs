@@ -138,7 +138,12 @@ public sealed partial class CourtTimelineView
     }
 
     private string LinkCaption(CourtTimelineLinkKind kind) =>
-        kind == CourtTimelineLinkKind.Remand ? Strings.RemandLink : Strings.AppealLink;
+        kind switch
+        {
+            CourtTimelineLinkKind.Remand => Strings.RemandLink,
+            CourtTimelineLinkKind.ReviewWindow => Strings.ReviewWindowLink,
+            _ => Strings.AppealLink,
+        };
 
     private void RenderLink(TimelineLayout.LinkPlacement link)
     {
@@ -147,14 +152,16 @@ public sealed partial class CourtTimelineView
         var curve = new PathFigure { StartPoint = new Point(link.EventX, link.EventY), IsFilled = false };
         curve.Segments.Add(new BezierSegment
         {
-            Point1 = new Point(link.EventX, middleY),
-            Point2 = new Point(link.StageX, middleY),
+            Point1 = new Point(link.EventX + link.Bend, middleY),
+            Point2 = new Point(link.StageX + link.Bend, middleY),
             Point3 = new Point(link.StageX, link.StageY),
         });
         var geometry = new PathGeometry();
         geometry.Figures.Add(curve);
-        var path = new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = color, StrokeDashArray = [3, 3],
+        var path = new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = color,
             StrokeThickness = 1.5, IsHitTestVisible = false };
+        if (link.Link.Kind == CourtTimelineLinkKind.ReviewWindow) path.StrokeDashArray = [6, 4];
+        else if (!link.Link.Confirmed) path.StrokeDashArray = [3, 3];
         Put(path, 0, 0);
         var direction = link.EventY < link.StageY ? -1 : 1;
         Line(link.StageX - 4, link.StageY + direction * 6, link.StageX, link.StageY, color);
@@ -162,7 +169,7 @@ public sealed partial class CourtTimelineView
         var caption = Text(LinkCaption(link.Link.Kind), 10, bold: true);
         caption.Foreground = color;
         caption.IsHitTestVisible = false;
-        Put(caption, Math.Clamp((link.EventX + link.StageX) / 2 + 4, TimelineLayout.LabelWidth, _canvas.Width - 90), middleY);
+        Put(caption, Math.Clamp((link.EventX + link.StageX) / 2 + link.Bend * 0.75 + 4, TimelineLayout.LabelWidth, _canvas.Width - 90), middleY);
     }
 
     private void RenderRow(TimelineLayout.Row row)
@@ -246,7 +253,7 @@ public sealed partial class CourtTimelineView
             if (row.Edge != TimelineLayout.StageEdge.None) textBudget = Math.Min(textBudget, row.Width - 22);
             var copy = new StackPanel { Spacing = 3, Margin = new Thickness(12, 7, 10, 5), MaxWidth = Math.Max(36, textBudget - 18) };
             var bandTitle = Text(stage.Title, 12, bold: true); bandTitle.Foreground = color; copy.Children.Add(bandTitle);
-            copy.Children.Add(Text($"{Day(row.VisualStart)} — {Day(row.VisualEnd)}" + (stage.State == CourtStageState.Potential ? " · " + Strings.Potential : ""), 10, "Muted"));
+            copy.Children.Add(Text($"{Day(row.VisualStart)} — {Day(row.VisualEnd)}" + (stage.State == CourtStageState.Potential ? " · " + (string.IsNullOrWhiteSpace(stage.Status) ? Strings.Potential : stage.Status) : ""), 10, "Muted"));
             band.Children.Add(copy);
             band.Children.Add(overlay);
             var button = ItemButton(band, selection, $"{stage.Title}, {stage.Status}, {row.VisualStart.ToString("D", Culture)} — {row.VisualEnd.ToString("D", Culture)}", stage.Note);

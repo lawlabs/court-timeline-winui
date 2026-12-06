@@ -14,7 +14,7 @@ internal static class TimelineLayout
     internal sealed record Row(CourtStage? Stage, double Top, double Height, double Left,
         double Width, double LeadWidth, double FactWidth, StageEdge Edge, DateOnly VisualStart, DateOnly VisualEnd,
         IReadOnlyList<EventPlacement> Events, IReadOnlyList<CourtEvent> OverflowEvents);
-    internal sealed record LinkPlacement(CourtTimelineLink Link, CourtStage Stage, double EventX, double EventY, double StageX, double StageY);
+    internal sealed record LinkPlacement(CourtTimelineLink Link, CourtStage Stage, double EventX, double EventY, double StageX, double StageY, double Bend = 0);
     internal sealed record Result(double Width, double Height, double DayWidth, IReadOnlyList<Row> Rows, IReadOnlyList<LinkPlacement> Links)
     {
         internal double X(DateOnly date, DateOnly start) => LabelWidth + (date.DayNumber - start.DayNumber) * DayWidth;
@@ -151,10 +151,19 @@ internal static class TimelineLayout
             if (!visibleStages.TryGetValue(link.StageId, out var row) || !visibleEvents.TryGetValue(link.EventId, out var point))
                 continue;
             var stage = row.Stage!;
-            if (stage.Start < data.Start || stage.Start >= data.End || stage.State == CourtStageState.Potential) continue;
+            if (stage.Start < data.Start || stage.Start >= data.End) continue;
+            if ((stage.State == CourtStageState.Potential) != (link.Kind == CourtTimelineLinkKind.ReviewWindow)) continue;
             var eventY = point.Top + 64;
             links.Add(new(link, stage, X(point.Event.Date.DayNumber) + dayWidth / 2, eventY,
                 X(stage.Start.DayNumber), eventY < row.Top ? row.Top : row.Top + 52));
+        }
+        var coincident = links.Select((p, i) => (p, i)).GroupBy(pair => (pair.p.EventX, pair.p.EventY, pair.p.StageX, pair.p.StageY));
+        foreach (var group in coincident.Where(group => group.Count() > 1))
+        {
+            int ordinal = 0;
+            double center = (group.Count() - 1) / 2d;
+            foreach (var (placement, index) in group)
+                links[index] = placement with { Bend = (ordinal++ - center) * 24 };
         }
         return new(width, contentHeight, dayWidth, rows, links);
 

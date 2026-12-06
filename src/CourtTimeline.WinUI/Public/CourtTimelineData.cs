@@ -65,10 +65,13 @@ public sealed record CourtEvent
     public bool Planned { get; init; }
 }
 
-public enum CourtTimelineLinkKind { Appeal, Remand }
+public enum CourtTimelineLinkKind { Appeal, Remand, ReviewWindow }
 
 /// <summary>Host-resolved association between a court event and the factual start of a stage.</summary>
-public sealed record CourtTimelineLink(CourtTimelineLinkKind Kind, string EventId, string StageId);
+public sealed record CourtTimelineLink(CourtTimelineLinkKind Kind, string EventId, string StageId)
+{
+    public bool Confirmed { get; init; }
+}
 
 public enum CourtTimelineItemKind { Stage, Event }
 

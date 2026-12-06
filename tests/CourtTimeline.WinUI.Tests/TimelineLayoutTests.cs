@@ -102,6 +102,37 @@ public sealed class TimelineLayoutTests
     }
 
     [TestMethod]
+    public void SameDayActsAtOneStageHaveSeparateCurves()
+    {
+        var data = Data(Event("a"), Event("b")) with
+        {
+            Links = [new(CourtTimelineLinkKind.Appeal, "a", "stage"), new(CourtTimelineLinkKind.Appeal, "b", "stage")],
+        };
+        var links = Layout(data).Links;
+        Assert.HasCount(2, links);
+        Assert.AreEqual(links[0].StageX, links[1].StageX);
+        Assert.AreEqual(links[0].EventX, links[1].EventX);
+        Assert.AreNotEqual(links[0].Bend, links[1].Bend);
+    }
+
+    [TestMethod]
+    public void ChallengedActConnectsToBothFactualStageAndCalculatedWindow()
+    {
+        var data = Data(Event("act")) with
+        {
+            Stages = [Stage(), Stage() with { Id = "window", State = CourtStageState.Potential, Start = Date(11), Deadline = Date(22) }],
+            Links = [new(CourtTimelineLinkKind.Appeal, "act", "stage"),
+                     new(CourtTimelineLinkKind.ReviewWindow, "act", "window"),
+                     new(CourtTimelineLinkKind.Appeal, "act", "window")],
+        };
+        var layout = Layout(data);
+        Assert.HasCount(2, layout.Links);
+        var window = layout.Links.Single(link => link.Link.Kind == CourtTimelineLinkKind.ReviewWindow);
+        Assert.AreEqual(layout.X(Date(11), data.Start), window.StageX);
+        Assert.AreEqual("act", window.Link.EventId);
+    }
+
+    [TestMethod]
     public void ExpiredDeadlineExtendsToTodayWithoutAPastHatch()
     {
         var row = Layout(Data() with { Today = Date(29), Stages = [Stage() with { Deadline = Date(10) }] }).Rows.Single();
