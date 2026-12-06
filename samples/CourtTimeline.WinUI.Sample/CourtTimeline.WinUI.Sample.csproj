@@ -21,7 +21,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
-    <ProjectReference Include="../../src/CourtTimeline.WinUI/CourtTimeline.WinUI.csproj" Condition="'$(UsePackedCourtTimeline)' != 'true'" />
+    <ProjectReference Include="../../src/CourtTimeline.WinUI/CourtTimeline.WinUI.csproj" GlobalPropertiesToRemove="WindowsAppSDKSelfContained" Condition="'$(UsePackedCourtTimeline)' != 'true'" />
     <PackageReference Include="CourtTimeline.WinUI" Version="0.1.0" Condition="'$(UsePackedCourtTimeline)' == 'true'" />
     <EmbeddedResource Include="court-timeline.json" LogicalName="CourtTimeline.Sample.Demo.json" />
     <Content Include="Assets\CourtTimeline.ico" CopyToOutputDirectory="PreserveNewest" />
