@@ -38,6 +38,8 @@ jobs:
         run: dotnet build samples/CourtTimeline.WinUI.Sample/CourtTimeline.WinUI.Sample.csproj -c Release -p:Platform=x64 -p:UsePackedCourtTimeline=true -p:RestoreAdditionalProjectSources="$((Resolve-Path artifacts).Path)" --nologo
       - name: Publish visual demo with bundled runtimes
         run: dotnet publish samples/CourtTimeline.WinUI.Sample/CourtTimeline.WinUI.Sample.csproj -c Release -r win-x64 -p:Platform=x64 --self-contained true -p:WindowsAppSDKSelfContained=true -p:UsePackedCourtTimeline=false -o artifacts/demo-win-x64 --nologo
+      - name: Verify the published demo contains its XAML resource index
+        run: Get-Item artifacts/demo-win-x64/CourtTimeline.WinUI.Sample.pri -ErrorAction Stop
       - uses: actions/upload-artifact@v4
         with:
           name: CourtTimeline-Demo-win-x64
