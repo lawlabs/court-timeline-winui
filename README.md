@@ -6,6 +6,27 @@ Standalone **WinUI 3** control for a court case timeline: stages, factual period
 
 Use it in a case detail view or as a standalone timeline. Your application supplies the dates and connections; the control handles layout, selection, and display.
 
+## Screenshots
+
+The [WinUI sample](samples/CourtTimeline.WinUI.Sample) renders a fictional case with three stages, hearings, an appeal link, and a deadline.
+
+**Light theme · All events**
+
+[![CourtTimeline in light mode showing three stages, all events, and the link from the judgment to the appeal](docs/images/timeline-light.png)](docs/images/timeline-light.png)
+
+**Dark theme · Key events**
+
+[![CourtTimeline in dark mode showing the selected judgment, its appeal link, and the potential cassation stage](docs/images/timeline-dark.png)](docs/images/timeline-dark.png)
+
+## Used in LawMatic apps
+
+| Windows app | Where the timeline appears |
+| --- | --- |
+| [LawMatic B2 for Windows](https://github.com/lawlabs/LawMatic-B2-Windows) | Case details and court monitoring chronology. |
+| [CaseTracker for Windows](https://lawmatic.ru/product.php?slug=case-tracker) | Stages and events published by the court in the tracked case. |
+| [LawMatic Chat for Windows](https://www.lawmatic.ru/product.php?slug=lawmatic-chat) | The case timeline panel in the app. |
+| [LawMatic Calendar for Windows](https://github.com/lawlabs/lawmatic-calendar-windows) | A dedicated court timeline demo tab. |
+
 ## Features
 
 - One row per court stage, with inclusive closing dates.
